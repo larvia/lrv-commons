@@ -105,6 +105,24 @@ describe('classifyAccessToken', () => {
     expect(classify(apiKeyClaims, { alg: 'HS384' })).toEqual({ kind: 'invalid', reason: 'unsupportedAlgorithm' });
   });
 
+  it('rejects a user token without a numeric mv', () => {
+    expect(classify(userClaimsWithout('mv'))).toEqual({ kind: 'invalid', reason: 'missingMembershipVersion' });
+    expect(classify(userClaimsWith({ mv: null }))).toEqual({ kind: 'invalid', reason: 'missingMembershipVersion' });
+    expect(classify(userClaimsWith({ mv: 'x' }))).toEqual({ kind: 'invalid', reason: 'missingMembershipVersion' });
+    expect(classify(userClaimsWith({ mv: '0' }))).toEqual({ kind: 'invalid', reason: 'missingMembershipVersion' });
+    expect(classify(userClaimsWith({ mv: Number.NaN }))).toEqual({ kind: 'invalid', reason: 'missingMembershipVersion' });
+  });
+
+  it('accepts any numeric mv, 0 included', () => {
+    expect(classify(userClaimsWith({ mv: 0 }))).toEqual({ kind: 'user' });
+    expect(classify(userClaimsWith({ mv: 7 }))).toEqual({ kind: 'user' });
+  });
+
+  it('needs no mv in the integration channel', () => {
+    expect(apiKeyClaims).not.toHaveProperty('mv');
+    expect(classify(apiKeyClaims)).toEqual({ kind: 'integration' });
+  });
+
   it('rejects a user token without exp', () => {
     expect(classify(userClaimsWithout('exp'))).toEqual({ kind: 'invalid', reason: 'missingExpiration' });
   });
@@ -151,6 +169,7 @@ describe('classifyAccessToken', () => {
       classify(userClaimsWith({ iss: 'larvia' })),
       classify(userClaimsWithout('exp')),
       classify(userClaimsWith({ exp: NOW_SECONDS - 1 })),
+      classify(userClaimsWithout('mv')),
     ];
 
     it('produces every reason of the list and nothing else', () => {
@@ -192,9 +211,9 @@ describe('isTokenOutdated', () => {
     expect(isTokenOutdated({ mv: 1 }, undefined)).toBe(true);
   });
 
-  it('counts a token without mv as version 0', () => {
-    expect(isTokenOutdated({}, undefined)).toBe(false);
-    expect(isTokenOutdated(undefined, 0)).toBe(false);
+  it('is outdated when the token has no mv, whatever the version', () => {
+    expect(isTokenOutdated({}, undefined)).toBe(true);
+    expect(isTokenOutdated(undefined, 0)).toBe(true);
     expect(isTokenOutdated({}, 1)).toBe(true);
   });
 
@@ -207,8 +226,7 @@ describe('isTokenOutdated', () => {
     const servicePayload: { companyId: string; sub: string; roles: string[] } = { companyId: 'company-1', sub: 'user-1', roles: [] };
     const adapterPayload: Partial<AccessTokenPayload> = { mv: 2 };
 
-    expect(isTokenOutdated(servicePayload, 0)).toBe(false);
-    expect(isTokenOutdated(servicePayload, 1)).toBe(true);
+    expect(isTokenOutdated(servicePayload, 0)).toBe(true);
     expect(isTokenOutdated(adapterPayload, 2)).toBe(false);
   });
 

@@ -30,6 +30,8 @@ export const ACCESS_TOKEN_REJECTION_REASONS = Object.freeze([
   'invalidIssuer',
   'missingExpiration',
   'expired',
+  // A user token without a numeric `mv`: not issued by the current lrv-auth-service.
+  'missingMembershipVersion',
 ] as const);
 
 export type AccessTokenRejectionReason = typeof ACCESS_TOKEN_REJECTION_REASONS[number];
@@ -65,9 +67,9 @@ const hasAudience = (aud: unknown, audience: string) => aud === audience || (Arr
 
 /**
  * Tells a user token from the integration channel, or why the token is invalid. The algorithm is checked
- * for every token; a user token (with `sub`) must also carry the expected `aud`, `iss` and an `exp` still
- * in the future, and a token with the user `aud` must carry `sub`. It does not verify the signature: run
- * it after Feathers did.
+ * for every token; a user token (with `sub`) must also carry the expected `aud`, `iss`, an `exp` still
+ * in the future and a numeric `mv`, and a token with the user `aud` must carry `sub`. The integration
+ * channel needs no `mv`. It does not verify the signature: run it after Feathers did.
  */
 export const classifyAccessToken = (
   token: DecodedAccessToken | null | undefined,
@@ -88,7 +90,7 @@ export const classifyAccessToken = (
     return invalid('unsupportedAlgorithm');
   }
 
-  const { sub, roles, aud, iss, exp } = payload;
+  const { sub, roles, aud, iss, exp, mv } = payload;
 
   if (!isMissing(exp) && !Number.isFinite(exp)) {
     return invalid('malformed');
@@ -128,10 +130,14 @@ export const classifyAccessToken = (
     return invalid('missingExpiration');
   }
 
+  if (!Number.isFinite(mv)) {
+    return invalid('missingMembershipVersion');
+  }
+
   return { kind: 'user' };
 };
 
-/** Version of a membership without a `user-companies` document, and of a token without `mv`. */
+/** Version of a membership without a `user-companies` document. */
 export const DEFAULT_MEMBERSHIP_VERSION = 0;
 
 /** Reason of the 401 a service answers when `isTokenOutdated` is true. */
@@ -143,13 +149,14 @@ export type TokenRejectionReason = AccessTokenRejectionReason | typeof TOKEN_OUT
 /**
  * Whether the token was issued for another version of the membership. `currentVersion` is the version of
  * the membership document, or nothing when there is no document. When true, answer 401 `tokenOutdated`
- * (`new TokenRejectedError(TOKEN_OUTDATED_REASON)`) so the client gets a new token.
+ * (`new TokenRejectedError(TOKEN_OUTDATED_REASON)`) so the client gets a new token. A token without a numeric
+ * `mv` is always outdated; `classifyAccessToken` already rejects it as `missingMembershipVersion`.
  */
 export const isTokenOutdated = (
   payload: Partial<AccessTokenPayload> | null | undefined,
   currentVersion?: number | null,
 ): boolean => {
-  const issued = payload?.mv ?? DEFAULT_MEMBERSHIP_VERSION;
+  const issued = payload?.mv;
   const current = currentVersion ?? DEFAULT_MEMBERSHIP_VERSION;
 
   return !(Number.isFinite(issued) && issued === current);

@@ -24,15 +24,21 @@ const userClaims = (extra: Record<string, unknown> = {}) => ({
   aud: 'https://larvia.ai',
   iss: 'Larvia',
   exp: NOW_SECONDS + 3600,
+  mv: 0,
   ...extra,
 });
 
 describe('parseTokenCheckMode', () => {
-  it('enforces only for the exact value "enforce"', () => {
-    expect(parseTokenCheckMode('enforce')).toBe('enforce');
-    expect(parseTokenCheckMode('ENFORCE')).toBe('log');
+  it('only logs for the exact value "log"', () => {
     expect(parseTokenCheckMode('log')).toBe('log');
-    expect(parseTokenCheckMode(undefined)).toBe('log');
+  });
+
+  it('enforces with no value, an empty one or any other value, typos included', () => {
+    expect(parseTokenCheckMode(undefined)).toBe('enforce');
+    expect(parseTokenCheckMode('')).toBe('enforce');
+    expect(parseTokenCheckMode('enforce')).toBe('enforce');
+    expect(parseTokenCheckMode('LOG')).toBe('enforce');
+    expect(parseTokenCheckMode(' log')).toBe('enforce');
   });
 });
 
@@ -61,6 +67,8 @@ describe('findTokenRejectionReason', () => {
     [{ iss: 'larvia' }, 'invalidIssuer'],
     [{ iss: undefined }, 'missingIssuer'],
     [{ exp: undefined }, 'missingExpiration'],
+    [{ mv: undefined }, 'missingMembershipVersion'],
+    [{ mv: 'x' }, 'missingMembershipVersion'],
   ])('rejects a token with %j as %s', async (extra, reason) => {
     await expect(check(userClaims(extra))).resolves.toBe(reason);
   });
@@ -74,6 +82,19 @@ describe('findTokenRejectionReason', () => {
 
     await expect(check(integration)).resolves.toBe('missingSubject');
     await expect(check(integration, { acceptIntegration: true })).resolves.toBeNull();
+  });
+
+  it('keeps accepting the integration channel, which has no mv', async () => {
+    const integration = { companyId: 'c-1', permissions: { payments: 'get' } };
+
+    await expect(check(integration, { acceptIntegration: true, getMembershipVersion: jest.fn() })).resolves.toBeNull();
+  });
+
+  it('rejects a user token without mv before reading the membership', async () => {
+    const getMembershipVersion = jest.fn().mockResolvedValue(undefined);
+
+    await expect(check(userClaims({ mv: undefined }), { getMembershipVersion })).resolves.toBe('missingMembershipVersion');
+    expect(getMembershipVersion).not.toHaveBeenCalled();
   });
 
   it('flags tokenOutdated when the membership has another version', async () => {
@@ -154,10 +175,16 @@ describe('withAccessTokenChecks', () => {
     await expect(authenticateWith('enforce', buildToken(userClaims({ aud: undefined })))).rejects.toMatchObject({ code: 401, data: { reason: 'missingAudience' } });
   });
 
-  it('defaults to the log mode', async () => {
+  it('answers 401 for a user token without mv in enforce mode', async () => {
+    await expect(authenticateWith('enforce', buildToken(userClaims({ mv: undefined })))).rejects.toMatchObject({ code: 401, data: { reason: 'missingMembershipVersion' } });
+    expect(JSON.parse(logger.warn.mock.calls[0][1])).toMatchObject({ mode: 'enforce', reason: 'missingMembershipVersion' });
+  });
+
+  it('defaults to the enforce mode', async () => {
     const Strategy = withAccessTokenChecks(FakeJwtStrategy, { logger });
 
-    await expect(new Strategy().authenticate({ accessToken: buildToken(userClaims({ aud: undefined })) }, {})).resolves.toBeDefined();
+    await expect(new Strategy().authenticate({ accessToken: buildToken(userClaims({ aud: undefined })) }, {})).rejects.toMatchObject({ code: 401, data: { reason: 'missingAudience' } });
+    expect(JSON.parse(logger.warn.mock.calls[0][1])).toMatchObject({ mode: 'enforce', reason: 'missingAudience' });
   });
 
   it('lets a service extend the strategy and override authenticate', async () => {

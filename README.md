@@ -56,7 +56,7 @@ secureRoute(app, 'get', '/users/:userId/balance', policy.self({ from: 'param', p
 listRoutePolicies(app, Object.keys(app.services)); // coverage test: a route without policy skipped secureRoute (the
 // /<path> and /<path>/:__feathersId routes of each service are left out; pass any id-less custom method route too)
 
-// The 'jwt' strategy with the token checks: 'log' (default) only logs, 'enforce' answers 401.
+// The 'jwt' strategy with the token checks: 'enforce' (default) answers 401, 'log' only logs.
 const AccessTokenStrategy = withAccessTokenChecks(JWTStrategy, { mode: parseTokenCheckMode(process.env.ACCESS_TOKEN_CHECK_MODE), logger });
 authentication.register('jwt', new AccessTokenStrategy());
 ```
@@ -74,6 +74,16 @@ reports every 401, 403 and 405 of the policies, with the token of the request.
 
 1.4.0 removes the retired `roles.TECHNICAL_SUPPORT`: `getHigherRole` ignores it in an old token, and it is no
 longer in `STAFF_ROLE_KEYS`.
+
+1.5.0 requires the token of the current lrv-auth-service:
+- a user token without a numeric `mv` is rejected as `missingMembershipVersion` (a 401); the integration channel needs
+  no `mv`. `isTokenOutdated` counts a token without `mv` as outdated.
+- the checks enforce by default: `parseTokenCheckMode` and `withAccessTokenChecks` answer 401 unless the mode is
+  exactly `'log'`. Set `ACCESS_TOKEN_CHECK_MODE=log` to only log.
+- without `getMembershipVersion` the checks read no membership, so a token must carry `mv` 0; a service whose
+  tokens carry other versions passes its own reader.
+
+Every service moves to v1.5.0 in the same deployment as lrv-auth-service.
 
 Install it pinned to a tag or commit, not to the default branch.
 
