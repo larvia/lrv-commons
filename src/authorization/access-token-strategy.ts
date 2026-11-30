@@ -2,16 +2,16 @@ import { TokenRejectedError } from './errors';
 import { AccessTokenPayload } from './types';
 import { classifyAccessToken, DecodedAccessToken, isTokenOutdated, TOKEN_OUTDATED_REASON, TokenRejectionReason } from './token';
 
-/** 'log' lets every token Feathers accepts through and logs why it would be rejected; 'enforce' answers 401. */
+/** 'enforce' (the default) answers 401; 'log' lets every token Feathers accepts through and logs why it would be rejected. */
 export type TokenCheckMode = 'log' | 'enforce';
 
-/** Any value other than 'enforce', or no value, keeps the log mode, so a typo never starts rejecting tokens. */
-export const parseTokenCheckMode = (value: string | undefined): TokenCheckMode => (value === 'enforce' ? 'enforce' : 'log');
+/** Only the exact value 'log' relaxes the checks; no value or any other value enforces, so a typo never stops rejecting tokens. */
+export const parseTokenCheckMode = (value: string | undefined): TokenCheckMode => (value === 'log' ? 'log' : 'enforce');
 
 /** Current version of the caller's membership, or nothing when there is no membership document. */
 export type MembershipVersionReader = (payload: Partial<AccessTokenPayload>) => Promise<number | null | undefined>;
 
-/** No membership version is known: every token passes the `mv` check. */
+/** No membership document is known: the token must carry `mv` 0 (DEFAULT_MEMBERSHIP_VERSION); a service whose tokens carry other versions passes its own reader. */
 export const noMembershipVersion: MembershipVersionReader = async () => undefined;
 
 const decodePart = (part: string | undefined): unknown => {
@@ -106,11 +106,12 @@ type StrategyClass = new (...args: any[]) => JwtStrategyLike;
  * The 'jwt' strategy with the LD-62 token checks, from the `JWTStrategy` class of the service. Register it on the
  * AuthenticationService: `authentication.register('jwt', new (withAccessTokenChecks(JWTStrategy, { mode, logger }))())`.
  * Feathers still checks the signature and the expiry (same 401 as before); then the token must look like one issued
- * by lrv-auth-service. In log mode it only logs the reason; in enforce mode it answers 401 with `TokenRejectedError`.
+ * by lrv-auth-service. In enforce mode (the default) it answers 401 with `TokenRejectedError`; in log mode it only logs
+ * the reason.
  * The result keeps the type of the base, so a service can extend the class and override `authenticate`.
  */
 export const withAccessTokenChecks = <TBase extends StrategyClass>(Base: TBase, options: AccessTokenStrategyOptions) => {
-  const mode = options.mode ?? 'log';
+  const mode = options.mode ?? 'enforce';
 
   const check = async (result: JwtAuthenticationResult, params: { headers?: Record<string, unknown> } | undefined) => {
     const { payload } = result.authentication;
