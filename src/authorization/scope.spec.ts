@@ -1,6 +1,6 @@
 import { PermissionDeniedError } from './errors';
 import {
-  ACCESS_ANY_COMPANY_PERMISSION, CompanyScopeOptions, MANAGE_ANY_COMPANY_PERMISSION, canAccessModule, resolveCompanyFilter,
+  ACCESS_ANY_COMPANY_PERMISSION, CompanyScopeOptions, MANAGE_ANY_COMPANY_PERMISSION, canAccessModule, moduleScopeOf, resolveCompanyFilter,
   resolveCompanyIds, resolveCompanyScope, resolveModuleFilter,
 } from './scope';
 import { AccessTokenPayload } from './types';
@@ -250,5 +250,35 @@ describe('module scope', () => {
   it('denies every module without a scope', () => {
     expect(canAccessModule(undefined, 'module-1')).toBe(false);
     expect(resolveModuleFilter(undefined)).toEqual({ $in: [] });
+  });
+});
+
+describe('moduleScopeOf', () => {
+  it('sees every module with accessAll and ignores the listed ones', () => {
+    expect(moduleScopeOf({ accessAll: true, moduleIds: ['module-1'] })).toEqual({ accessAll: true, moduleIds: [] });
+  });
+
+  it('takes the modules of the token without accessAll', () => {
+    const scope = moduleScopeOf({ accessAll: false, moduleIds: ['module-1', 'module-2'] });
+
+    expect(scope).toEqual({ accessAll: false, moduleIds: ['module-1', 'module-2'] });
+    expect(canAccessModule(scope, 'module-2')).toBe(true);
+    expect(canAccessModule(scope, 'module-3')).toBe(false);
+  });
+
+  it('drops repeated and empty ids and keeps them as text', () => {
+    const moduleIds = ['module-1', 'module-1', '', null, undefined, 7] as unknown as string[];
+
+    expect(moduleScopeOf({ moduleIds })).toEqual({ accessAll: false, moduleIds: ['module-1', '7'] });
+  });
+
+  it.each([
+    ['no payload', undefined],
+    ['a null payload', null],
+    ['a token without the claims', {}],
+    ['an accessAll that is not true', { accessAll: 'true', moduleIds: 'module-1' } as unknown as AccessTokenPayload],
+  ])('sees no module with %s', (_name, payload) => {
+    expect(moduleScopeOf(payload)).toEqual({ accessAll: false, moduleIds: [] });
+    expect(resolveModuleFilter(moduleScopeOf(payload))).toEqual({ $in: [] });
   });
 });

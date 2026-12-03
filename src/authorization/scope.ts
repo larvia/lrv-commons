@@ -100,6 +100,23 @@ export function resolveCompanyFilter(payload: CompanyScopePayload, options: Comp
   return companyIds.length === 1 ? { companyId: companyIds[0] } : { companyId: { $in: companyIds } };
 }
 
+/** Claims the module scope reads. */
+export type ModuleScopePayload = Partial<Pick<AccessTokenPayload, 'accessAll' | 'moduleIds'>> | null | undefined;
+
+/**
+ * Modules a session sees, from its token. With `accessAll` it sees every module, also the ones created later, so the
+ * list is not read. Without it, only the `moduleIds` of the token count: a token without them sees no module.
+ */
+export const moduleScopeOf = (payload: ModuleScopePayload): ModuleScope => {
+  if (payload?.accessAll === true) {
+    return { accessAll: true, moduleIds: [] };
+  }
+
+  const claimed = Array.isArray(payload?.moduleIds) ? payload.moduleIds : [];
+  const moduleIds = claimed.filter((moduleId) => moduleId !== undefined && moduleId !== null).map(String).filter(Boolean);
+  return { accessAll: false, moduleIds: [...new Set(moduleIds)] };
+};
+
 /** Access to everything includes the modules created later, so it never lists them. */
 export const canAccessModule = (scope: ModuleScope | null | undefined, moduleId: string): boolean => {
   if (!scope) {

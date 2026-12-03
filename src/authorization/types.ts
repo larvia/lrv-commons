@@ -27,6 +27,8 @@ export interface AccessTokenPayload {
   permissions: PermissionsMap;
   /** The membership sees every unit, module and container of the company, including future ones. */
   accessAll?: boolean;
+  /** Modules the membership sees when it does not see them all (empty with `accessAll`). */
+  moduleIds?: string[];
   isOwner?: boolean;
   /** LarvIA staff session (membership in the LarvIA company). */
   internal?: boolean;
