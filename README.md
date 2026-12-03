@@ -35,7 +35,7 @@ classifyAccessToken({ header, payload }); // { kind: 'user' | 'integration' } or
 isTokenOutdated(payload, membership?.version); // true: throw new TokenRejectedError(TOKEN_OUTDATED_REASON), a 401
 ```
 
-`STAFF_ROLE_KEYS` and `CLIENT_VISIBLE_ROLE_KEYS` are the role template lists of lrv-auth-service.
+`CLIENT_VISIBLE_ROLE_KEYS` is the list of role templates company admins can assign, as in lrv-auth-service.
 
 Added in 1.3.0: declared policies and deny-by-default. Feathers and Express stay out of the dependencies: each
 service passes its own `authenticate('jwt')` and `JWTStrategy`.
@@ -88,6 +88,17 @@ Every service moves to v1.5.0 in the same deployment as lrv-auth-service.
 1.6.0 adds the `moduleIds` claim to `AccessTokenPayload` and `moduleScopeOf(payload)`: the modules a session sees come
 from its token (every module with `accessAll`; else only `moduleIds`, none without them). Use it with
 `canAccessModule` and `resolveModuleFilter`.
+
+2.0.0 removes the role helpers; nothing decides by role anymore:
+- `roles.PARTIAL_ADMIN`: the template is retired. `roles` keeps the other keys.
+- `getHigherRole` and its role scores: check permissions by key instead (`hasPermission`, `authorize`, policies).
+- `STAFF_ROLE_KEYS`: lrv-auth-service keeps its own list. `CLIENT_VISIBLE_ROLE_KEYS` stays.
+- the `legacyRoleGuard` option of `policy.authenticated`, `policy.self` and `policy.permissions`, and its
+  `[legacy:...]` mark in `describePolicy`: drop the option from the policies and the mark from the coverage snapshots.
+
+A TypeScript consumer that still uses any of them stops compiling until it drops it; in JavaScript `roles.PARTIAL_ADMIN`
+and `STAFF_ROLE_KEYS` are `undefined` and `getHigherRole` is not a function, so remove those uses before moving to
+2.0.0. `resolveCompanyScope` and the other scope helpers keep `allowedCompanyIds`.
 
 Install it pinned to a tag or commit, not to the default branch.
 

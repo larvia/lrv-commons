@@ -13,7 +13,7 @@ const policies = defineServicePolicies({
   },
   catalog: {
     find: policy.public('catalog of plans'),
-    create: policy.authenticated({ legacyRoleGuard: 'authorizeAdmin' }),
+    create: policy.authenticated(),
   },
   balances: {
     patch: policy.permissions({ any: ['client-balances:update', 'company-balances:update'] }),

@@ -19,8 +19,8 @@ export interface CompanyScopeOptions {
   /** Permissions that open any company; one is enough. Default: only `companies:access-any`. */
   anyCompanyPermissions?: readonly PermissionKey[];
   /**
-   * Companies allowed besides the active one, resolved by the service (for example the companies assigned
-   * to a partial admin or the clients of a distributor).
+   * Companies allowed besides the active one, resolved by the service (for example the clients assigned to a
+   * distributor, or any other list the caller computes).
    */
   allowedCompanyIds?: ReadonlyArray<CompanyIdLike> | null;
 }
