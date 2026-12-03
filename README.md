@@ -85,6 +85,10 @@ longer in `STAFF_ROLE_KEYS`.
 
 Every service moves to v1.5.0 in the same deployment as lrv-auth-service.
 
+1.6.0 adds the `moduleIds` claim to `AccessTokenPayload` and `moduleScopeOf(payload)`: the modules a session sees come
+from its token (every module with `accessAll`; else only `moduleIds`, none without them). Use it with
+`canAccessModule` and `resolveModuleFilter`.
+
 Install it pinned to a tag or commit, not to the default branch.
 
 # README #
