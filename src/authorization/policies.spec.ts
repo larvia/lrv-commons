@@ -30,6 +30,14 @@ describe('policy constructors', () => {
     expect(Object.isFrozen(built)).toBe(true);
   });
 
+  it('keeps only the options a policy knows', () => {
+    const unknown = { legacyRoleGuard: 'validateUserRole' } as never;
+
+    expect(policy.authenticated(unknown)).toEqual({ kind: 'authenticated' });
+    expect(policy.self({ from: 'token' }, unknown)).toEqual({ kind: 'self', target: { from: 'token' } });
+    expect(policy.permissions({ all: ['users:find'] }, unknown)).toEqual({ kind: 'permissions', all: ['users:find'] });
+  });
+
   it('keeps a copy of the keys', () => {
     const keys = ['payments:find'];
     const built = policy.permissions({ all: keys });
@@ -47,13 +55,11 @@ describe('describePolicy', () => {
     [policy.serviceSecret({ queryAccessToken: true }), 'secret|queryToken'],
     [policy.authenticated(), 'authenticated'],
     [policy.authenticated({ serviceSecret: true }), 'authenticated+secret'],
-    [policy.authenticated({ legacyRoleGuard: 'validateUserRole' }), 'authenticated [legacy:validateUserRole]'],
     [policy.self({ from: 'param', param: 'userId' }), 'self(param:userId)'],
     [policy.self({ from: 'token' }), 'self(token)'],
     [policy.self({ from: 'query', field: 'conversationId' }), 'self(query:conversationId)'],
     [policy.permissions({ all: ['users:get'] }, { self: { from: 'id' } }), 'permissions(users:get)|self(id)'],
     [policy.permissions({ any: ['a:b', 'c:d'] }), 'permissions(any:a:b,c:d)'],
-    [policy.permissions({ all: ['users:find'] }, { legacyRoleGuard: 'validateUserRole' }), 'permissions(users:find) [legacy:validateUserRole]'],
     [policy.permissions({ all: ['a:b'], any: ['c:d', 'e:f'] }), 'permissions(a:b;any:c:d,e:f)'],
     [policy.self({ from: 'query', field: 'conversationId', requirePresent: false }), 'self(query:conversationId?)'],
   ])('describes %j as %s', (value, text) => {

@@ -22,11 +22,6 @@ export type SelfTarget =
   | { from: 'param'; param: string }
   | { from: 'token' };
 
-// `legacyRoleGuard` names the role switch that still decides after the policy, until a permission replaces it.
-interface LegacyGuard {
-  legacyRoleGuard?: string;
-}
-
 // Only Express routes may accept the service secret; the Feathers guard never does.
 interface AcceptsServiceSecret {
   serviceSecret?: boolean;
@@ -37,17 +32,17 @@ export interface PublicPolicy {
   reason: string;
 }
 
-export interface AuthenticatedPolicy extends LegacyGuard, AcceptsServiceSecret {
+export interface AuthenticatedPolicy extends AcceptsServiceSecret {
   kind: 'authenticated';
 }
 
-export interface SelfPolicy extends LegacyGuard, AcceptsServiceSecret {
+export interface SelfPolicy extends AcceptsServiceSecret {
   kind: 'self';
   target: SelfTarget;
 }
 
 /** Every key in `all`, or one key of `any`. With `self`, the caller's own record passes without them. */
-export interface PermissionsPolicy extends LegacyGuard, AcceptsServiceSecret {
+export interface PermissionsPolicy extends AcceptsServiceSecret {
   kind: 'permissions';
   all?: PermissionKey[];
   any?: PermissionKey[];
@@ -69,7 +64,7 @@ export type MethodPolicy = PublicPolicy | AuthenticatedPolicy | SelfPolicy | Per
 
 export type RoutePolicy = MethodPolicy | ApiKeyPolicy | ServiceSecretPolicy;
 
-type Options = LegacyGuard & AcceptsServiceSecret;
+type Options = AcceptsServiceSecret;
 
 const validateTarget = (target: SelfTarget) => {
   if (target.from === 'param' && !target.param) {
@@ -103,10 +98,10 @@ export const policy = {
     compact({ kind: 'serviceSecret', queryAccessToken: options.queryAccessToken || undefined }),
 
   authenticated: (options: Options = {}): AuthenticatedPolicy =>
-    compact({ kind: 'authenticated', serviceSecret: options.serviceSecret || undefined, legacyRoleGuard: options.legacyRoleGuard }),
+    compact({ kind: 'authenticated', serviceSecret: options.serviceSecret || undefined }),
 
   self: (target: SelfTarget, options: Options = {}): SelfPolicy =>
-    compact({ kind: 'self', target: validateTarget(target), serviceSecret: options.serviceSecret || undefined, legacyRoleGuard: options.legacyRoleGuard }),
+    compact({ kind: 'self', target: validateTarget(target), serviceSecret: options.serviceSecret || undefined }),
 
   permissions: (keys: { all?: PermissionKey[]; any?: PermissionKey[] }, options: Options & { self?: SelfTarget } = {}): PermissionsPolicy => {
     const all = keys.all?.length ? Object.freeze([...keys.all]) as PermissionKey[] : undefined;
@@ -124,7 +119,6 @@ export const policy = {
       any,
       self: options.self ? validateTarget(options.self) : undefined,
       serviceSecret: options.serviceSecret || undefined,
-      legacyRoleGuard: options.legacyRoleGuard,
     });
   },
 };
@@ -144,7 +138,6 @@ const describeTarget = (target: SelfTarget) => {
 
 /** Short text of a policy, for the snapshot of the coverage test. */
 export const describePolicy = (value: RoutePolicy): string => {
-  const legacy = 'legacyRoleGuard' in value && value.legacyRoleGuard ? ` [legacy:${value.legacyRoleGuard}]` : '';
   const secret = 'serviceSecret' in value && value.serviceSecret ? '+secret' : '';
 
   switch (value.kind) {
@@ -155,13 +148,13 @@ export const describePolicy = (value: RoutePolicy): string => {
     case 'serviceSecret':
       return value.queryAccessToken ? 'secret|queryToken' : 'secret';
     case 'authenticated':
-      return `authenticated${secret}${legacy}`;
+      return `authenticated${secret}`;
     case 'self':
-      return `self(${describeTarget(value.target)})${secret}${legacy}`;
+      return `self(${describeTarget(value.target)})${secret}`;
     case 'permissions': {
       const keys = [value.all?.join(','), value.any ? `any:${value.any.join(',')}` : undefined].filter(Boolean).join(';');
       const self = value.self ? `|self(${describeTarget(value.self)})` : '';
-      return `permissions(${keys})${self}${secret}${legacy}`;
+      return `permissions(${keys})${self}${secret}`;
     }
   }
 };

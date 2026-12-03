@@ -1,19 +1,22 @@
-import { getHigherRole, roles } from './commons';
+import * as commons from './commons';
 
-describe('getHigherRole', () => {
-  it('returns the role with the highest score', () => {
-    expect(getHigherRole([roles.CLIENT_OPERATOR, roles.SALES, roles.FINANCE])).toBe(roles.SALES);
+const { roles } = commons;
+
+describe('roles', () => {
+  it('lists the role template keys of lrv-auth-service', () => {
+    expect(Object.values(roles).sort()).toEqual([
+      'CLIENT_MANAGER', 'CLIENT_OPERATOR', 'CLIENT_OWNER', 'FINANCE', 'PARAMETERIST', 'SALES', 'SALES_MANAGER', 'SUPER_ADMIN',
+      'TRADING',
+    ]);
   });
 
-  it('ignores a retired role that an old token still carries', () => {
-    expect(getHigherRole(['TECHNICAL_SUPPORT', roles.FINANCE])).toBe(roles.FINANCE);
+  it.each(['TECHNICAL_SUPPORT', 'PARTIAL_ADMIN'])('does not list the retired %s', (key) => {
+    expect(roles).not.toHaveProperty(key);
   });
+});
 
-  it('returns undefined when every role is retired', () => {
-    expect(getHigherRole(['TECHNICAL_SUPPORT'])).toBeUndefined();
-  });
-
-  it('no longer lists TECHNICAL_SUPPORT', () => {
-    expect(roles).not.toHaveProperty('TECHNICAL_SUPPORT');
+describe('commons', () => {
+  it('has no helper that ranks roles', () => {
+    expect(commons).not.toHaveProperty('getHigherRole');
   });
 });
