@@ -2,7 +2,7 @@ import { parsePermissionKey } from './permissions';
 import { PermissionKey } from './types';
 
 /*
-  Declarative policies (LD-62, design 5.1): every external call of a service must match a declared policy, and what is
+  Declarative policies: every external call of a service must match a declared policy, and what is
   not declared is rejected. Feathers methods use `createServicePolicyHook`, Express routes `createSecureRoute`.
 */
 

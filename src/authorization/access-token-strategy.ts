@@ -103,9 +103,9 @@ type StrategyClass = new (...args: any[]) => JwtStrategyLike;
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 /**
- * The 'jwt' strategy with the LD-62 token checks, from the `JWTStrategy` class of the service. Register it on the
+ * The 'jwt' strategy with the access token checks, from the `JWTStrategy` class of the service. Register it on the
  * AuthenticationService: `authentication.register('jwt', new (withAccessTokenChecks(JWTStrategy, { mode, logger }))())`.
- * Feathers still checks the signature and the expiry (same 401 as before); then the token must look like one issued
+ * Feathers checks the signature and the expiry first (its usual 401); then the token must look like one issued
  * by lrv-auth-service. In enforce mode (the default) it answers 401 with `TokenRejectedError`; in log mode it only logs
  * the reason.
  * The result keeps the type of the base, so a service can extend the class and override `authenticate`.
