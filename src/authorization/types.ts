@@ -14,14 +14,15 @@ export interface TokenActor {
 }
 
 /**
- * Claims of the access token. `roles`, `permissions` and `companyId` keep the format of the first version,
- * so services that still read them keep working; the rest were added for permissions by company.
+ * Claims of the access token. `roles`, `permissions` and `companyId` keep their original format because the
+ * services already read them; `accessAll`, `moduleIds`, `isOwner`, `internal`, `mv` and `act` carry the
+ * permissions by company.
  */
 export interface AccessTokenPayload {
   sub: string;
   /** Company the session works on (chosen at login or when switching company). */
   companyId: string;
-  /** Legacy: key of the role template of the membership. Do not use it to authorize. */
+  /** Key of the role template of the membership. Do not use it to authorize. */
   roles: string[];
   /** Effective permissions of the user in the active company. */
   permissions: PermissionsMap;
