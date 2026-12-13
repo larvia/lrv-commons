@@ -18,13 +18,13 @@ describe('root entry', () => {
   ];
   const additions = [
     'requireAnyPermission', 'MANAGE_ANY_COMPANY_PERMISSION', 'classifyAccessToken', 'DEFAULT_ACCESS_TOKEN_RULES',
-    'ACCESS_TOKEN_REJECTION_REASONS', 'isTokenOutdated', 'DEFAULT_MEMBERSHIP_VERSION', 'TOKEN_OUTDATED_REASON',
-    'CLIENT_VISIBLE_ROLE_KEYS', 'resolveCompanyIds', 'TokenRejectedError',
+    'ACCESS_TOKEN_REJECTION_REASONS', 'CLIENT_VISIBLE_ROLE_KEYS', 'resolveCompanyIds', 'TokenRejectedError',
     // 1.3.0
     'policy', 'defineServicePolicies', 'describePolicy', 'SERVICE_METHODS', 'createServicePolicyHook', 'createSecureRoute',
     'listRoutePolicies', 'ROUTE_POLICY', 'withAccessTokenChecks', 'findTokenRejectionReason', 'decodeAccessToken',
-    'describeRejectedToken', 'parseTokenCheckMode', 'noMembershipVersion', 'isSameUser', 'isServiceSecret',
+    'describeRejectedToken', 'parseTokenCheckMode', 'isSameUser', 'isServiceSecret',
     'NotAuthenticatedError', 'MethodNotAllowedError', 'isFeathersLikeError',
+    'MODULE_RESTRICTED_ROLE_KEYS', 'FeathersLikeError',
   ];
 
   it.each(previousExports)('keeps exporting %s', (name) => {
@@ -36,7 +36,9 @@ describe('root entry', () => {
     expect((root as Record<string, unknown>)[name]).toBe((authorization as Record<string, unknown>)[name]);
   });
 
-  it.each(['getHigherRole', 'STAFF_ROLE_KEYS'])('does not export %s', (name) => {
+  it.each([
+    'getHigherRole', 'STAFF_ROLE_KEYS', 'isTokenOutdated', 'DEFAULT_MEMBERSHIP_VERSION', 'TOKEN_OUTDATED_REASON', 'noMembershipVersion',
+  ])('does not export %s', (name) => {
     expect(root).not.toHaveProperty(name);
   });
 });

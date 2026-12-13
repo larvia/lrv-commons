@@ -1,9 +1,8 @@
 import { TokenRejectedError } from './errors';
 import {
   ACCESS_TOKEN_REJECTION_REASONS, AccessTokenClassification, AccessTokenRejectionReason, DEFAULT_ACCESS_TOKEN_RULES,
-  DEFAULT_MEMBERSHIP_VERSION, TOKEN_OUTDATED_REASON, classifyAccessToken, isTokenOutdated,
+  classifyAccessToken,
 } from './token';
-import { AccessTokenPayload } from './types';
 
 const NOW_MS = Date.UTC(2026, 10, 17, 12, 0, 0);
 const NOW_SECONDS = NOW_MS / 1000;
@@ -194,50 +193,9 @@ describe('classifyAccessToken', () => {
   });
 });
 
-describe('isTokenOutdated', () => {
-  it('passes when mv is the current version', () => {
-    expect(isTokenOutdated({ mv: 3 }, 3)).toBe(false);
-  });
-
-  it('is outdated when mv is another version', () => {
-    expect(isTokenOutdated({ mv: 2 }, 3)).toBe(true);
-    expect(isTokenOutdated({ mv: 4 }, 3)).toBe(true);
-  });
-
-  it('compares with version 0 when the membership has no document', () => {
-    expect(DEFAULT_MEMBERSHIP_VERSION).toBe(0);
-    expect(isTokenOutdated({ mv: 0 }, undefined)).toBe(false);
-    expect(isTokenOutdated({ mv: 0 }, null)).toBe(false);
-    expect(isTokenOutdated({ mv: 1 }, undefined)).toBe(true);
-  });
-
-  it('is outdated when the token has no mv, whatever the version', () => {
-    expect(isTokenOutdated({}, undefined)).toBe(true);
-    expect(isTokenOutdated(undefined, 0)).toBe(true);
-    expect(isTokenOutdated({}, 1)).toBe(true);
-  });
-
-  it('is outdated when mv is not a number', () => {
-    expect(isTokenOutdated({ mv: '3' as unknown as number }, 3)).toBe(true);
-    expect(isTokenOutdated({ mv: Number.NaN }, Number.NaN)).toBe(true);
-  });
-
-  it('accepts the payload types of the services, which have no mv claim', () => {
-    const servicePayload: { companyId: string; sub: string; roles: string[] } = { companyId: 'company-1', sub: 'user-1', roles: [] };
-    const adapterPayload: Partial<AccessTokenPayload> = { mv: 2 };
-
-    expect(isTokenOutdated(servicePayload, 0)).toBe(true);
-    expect(isTokenOutdated(adapterPayload, 2)).toBe(false);
-  });
-
-  it('names the reason of the 401', () => {
-    expect(TOKEN_OUTDATED_REASON).toBe('tokenOutdated');
-  });
-});
-
 describe('TokenRejectedError', () => {
   it('is a 401 with the shape of a Feathers error and the reason in data', () => {
-    const error = new TokenRejectedError(TOKEN_OUTDATED_REASON);
+    const error = new TokenRejectedError('expired');
 
     expect(error).toBeInstanceOf(TokenRejectedError);
     expect(error).toBeInstanceOf(Error);
@@ -247,7 +205,7 @@ describe('TokenRejectedError', () => {
       message: 'The access token was rejected.',
       code: 401,
       className: 'not-authenticated',
-      data: { reason: 'tokenOutdated' },
+      data: { reason: 'expired' },
       errors: {},
     });
   });

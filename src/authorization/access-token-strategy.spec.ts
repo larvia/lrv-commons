@@ -55,7 +55,7 @@ describe('decodeAccessToken', () => {
 
 describe('findTokenRejectionReason', () => {
   const check = (claims: Record<string, unknown>, options = {}, header?: Record<string, unknown>) =>
-    findTokenRejectionReason(buildToken(claims, header), claims, options);
+    findTokenRejectionReason(buildToken(claims, header), options);
 
   it('accepts a token of lrv-auth-service', async () => {
     await expect(check(userClaims())).resolves.toBeNull();
@@ -87,21 +87,11 @@ describe('findTokenRejectionReason', () => {
   it('keeps accepting the integration channel, which has no mv', async () => {
     const integration = { companyId: 'c-1', permissions: { payments: 'get' } };
 
-    await expect(check(integration, { acceptIntegration: true, getMembershipVersion: jest.fn() })).resolves.toBeNull();
+    await expect(check(integration, { acceptIntegration: true })).resolves.toBeNull();
   });
 
-  it('rejects a user token without mv before reading the membership', async () => {
-    const getMembershipVersion = jest.fn().mockResolvedValue(undefined);
-
-    await expect(check(userClaims({ mv: undefined }), { getMembershipVersion })).resolves.toBe('missingMembershipVersion');
-    expect(getMembershipVersion).not.toHaveBeenCalled();
-  });
-
-  it('flags tokenOutdated when the membership has another version', async () => {
-    const getMembershipVersion = jest.fn().mockResolvedValue(3);
-
-    await expect(check(userClaims({ mv: 2 }), { getMembershipVersion })).resolves.toBe('tokenOutdated');
-    await expect(check(userClaims({ mv: 3 }), { getMembershipVersion })).resolves.toBeNull();
+  it('accepts any numeric mv: no service compares it with the membership', async () => {
+    await expect(check(userClaims({ mv: 7 }))).resolves.toBeNull();
   });
 });
 

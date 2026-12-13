@@ -33,14 +33,18 @@ export interface AccessTokenPayload {
   isOwner?: boolean;
   /** LarvIA staff session (membership in the LarvIA company). */
   internal?: boolean;
-  /** Membership version, to detect tokens issued before a permission change. */
+  /**
+   * Membership version. The checks only require it to be a number (a token of the current lrv-auth-service); no
+   * service compares it, so a permission change reaches the services when the token is renewed.
+   */
   mv?: number;
   act?: TokenActor;
   email?: string;
   firstName?: string;
   lastName?: string;
   language?: string;
-  active?: boolean;
+  /** When the user must change the password (an ISO date), or null when there is no date. */
+  dateToChangePassword?: string | null;
   iat?: number;
   exp?: number;
 }
