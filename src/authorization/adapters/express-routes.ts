@@ -187,6 +187,11 @@ export const createSecureRoute = (options: SecureRouteOptions) => {
       throw new Error(`secureRoute(${verb} ${path}) only takes self from token or param, not from ${selfTarget.from}.`);
     }
 
+    if (routePolicy.kind === 'permissions' && selfTarget?.from === 'token') {
+      // Every token with sub is its own account, so the permission would only apply to tokens without sub.
+      throw new Error(`secureRoute(${verb} ${path}) cannot take self from token as the exception of permissions(): use self({ from: 'token' }) or authenticated().`);
+    }
+
     if (selfTarget?.from === 'param' && !declaresParam(path, selfTarget.param)) {
       // A param the path does not declare is always undefined: the route would answer 403 to every caller.
       throw new Error(`secureRoute(${verb} ${path}) takes self from :${selfTarget.param}, which the path does not declare.`);

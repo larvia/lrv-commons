@@ -1,5 +1,5 @@
 import { isSameUser } from './self';
-import { isFeathersLikeError, MethodNotAllowedError, NotAuthenticatedError, PermissionDeniedError, TokenRejectedError } from './errors';
+import { FeathersLikeError, isFeathersLikeError, MethodNotAllowedError, NotAuthenticatedError, PermissionDeniedError, TokenRejectedError } from './errors';
 import { isServiceSecret } from './service-secret';
 import { defineServicePolicies, describePolicy, policy } from './policies';
 
@@ -82,6 +82,8 @@ describe('defineServicePolicies', () => {
     [{ create: policy.permissions({ any: ['x:create'] }, { serviceSecret: true }) }, 'x.create cannot accept the service secret: only Express routes do.'],
     [{ find: policy.permissions({ all: ['x:find'] }, { self: { from: 'id' } }) }, 'x.find has no id: self from id never applies there.'],
     [{ create: policy.self({ from: 'id' }) }, 'x.create has no id: self from id never applies there.'],
+    [{ patch: policy.permissions({ all: ['x:update'] }, { self: { from: 'data', field: 'userId' } }) }, 'x.patch cannot take self from data'],
+    [{ update: policy.self({ from: 'data', field: 'userId' }) }, 'x.update cannot take self from data'],
     [{ find: policy.permissions({ all: ['x:find'] }, { self: { from: 'query', field: 'userId', requirePresent: false } }) }, 'requirePresent: false only works on a self() policy'],
     [{ constructor: policy.authenticated() }, 'x.constructor is not a Feathers service method.'],
     [{ find: policy.serviceSecret() }, 'x.find cannot use a serviceSecret policy'],
@@ -138,6 +140,23 @@ describe('isFeathersLikeError', () => {
     [new PermissionDeniedError(), new NotAuthenticatedError(), new MethodNotAllowedError('m'), new TokenRejectedError('expired')]
       .forEach((error) => expect(isFeathersLikeError(error)).toBe(true));
     expect(isFeathersLikeError(Object.assign(new Error('Forbidden'), { type: 'FeathersError' }))).toBe(true);
+  });
+
+  it.each([
+    [new PermissionDeniedError(undefined, { permission: 'a:b' }), PermissionDeniedError, { name: 'Forbidden', code: 403, className: 'forbidden', data: { permission: 'a:b' } }],
+    [new NotAuthenticatedError(), NotAuthenticatedError, { name: 'NotAuthenticated', code: 401, className: 'not-authenticated', message: 'Not authenticated' }],
+    [new MethodNotAllowedError('m', { reason: 'r' }), MethodNotAllowedError, { name: 'MethodNotAllowed', code: 405, className: 'method-not-allowed', data: { reason: 'r' } }],
+    [new TokenRejectedError('expired'), TokenRejectedError, { name: 'NotAuthenticated', code: 401, className: 'not-authenticated', data: { reason: 'expired' } }],
+  ])('keeps %s an instance of its own class, with the Feathers shape', (error, ErrorClass, shape) => {
+    expect(error).toBeInstanceOf(ErrorClass);
+    expect(error).toBeInstanceOf(FeathersLikeError);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.toJSON()).toMatchObject({ ...shape, errors: {} });
+  });
+
+  it('never mistakes one error class for another', () => {
+    expect(new NotAuthenticatedError()).not.toBeInstanceOf(TokenRejectedError);
+    expect(new TokenRejectedError('expired')).not.toBeInstanceOf(NotAuthenticatedError);
   });
 
   it('leaves out any other error', () => {

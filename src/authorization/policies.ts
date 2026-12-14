@@ -194,6 +194,11 @@ const validateMethodPolicy = (path: string, method: ServiceMethod, rule: MethodP
     throw new Error(`${where} has no id: self from id never applies there.`);
   }
 
+  if (target.from === 'data' && ['update', 'patch'].includes(method)) {
+    // The data of update and patch is what gets written, not the owner of the record: anyone could send their own id.
+    throw new Error(`${where} cannot take self from data: on update and patch it is the new value, not the owner.`);
+  }
+
   if (rule.kind === 'permissions' && 'requirePresent' in target && target.requirePresent === false) {
     // Without the field the call would not be self, so the permission decides: there is nothing to leave out.
     throw new Error(`${where}: requirePresent: false only works on a self() policy, not on the self exception of permissions().`);
@@ -203,8 +208,8 @@ const validateMethodPolicy = (path: string, method: ServiceMethod, rule: MethodP
 /**
  * The policies of the Feathers services, by service path. A method that is not listed answers 405 to external calls;
  * a service that is not listed, 403. A service listed with `{}` is closed to external calls. Throws at boot for a
- * rule the Feathers guard cannot apply: the service secret, a self target from a route param or the token, or self
- * from id on find or create.
+ * rule the Feathers guard cannot apply: the service secret, a self target from a route param or the token, self
+ * from id on find or create, or self from data on update or patch.
  */
 export const defineServicePolicies = (entries: Record<string, Partial<Record<ServiceMethod, MethodPolicy>>>): ServicePolicies => {
   Object.entries(entries).forEach(([path, methods]) => {

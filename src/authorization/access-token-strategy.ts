@@ -1,18 +1,12 @@
 import { TokenRejectedError } from './errors';
 import { AccessTokenPayload } from './types';
-import { classifyAccessToken, DecodedAccessToken, isTokenOutdated, TOKEN_OUTDATED_REASON, TokenRejectionReason } from './token';
+import { classifyAccessToken, DecodedAccessToken, TokenRejectionReason } from './token';
 
 /** 'enforce' (the default) answers 401; 'log' lets every token Feathers accepts through and logs why it would be rejected. */
 export type TokenCheckMode = 'log' | 'enforce';
 
 /** Only the exact value 'log' relaxes the checks; no value or any other value enforces, so a typo never stops rejecting tokens. */
 export const parseTokenCheckMode = (value: string | undefined): TokenCheckMode => (value === 'log' ? 'log' : 'enforce');
-
-/** Current version of the caller's membership, or nothing when there is no membership document. */
-export type MembershipVersionReader = (payload: Partial<AccessTokenPayload>) => Promise<number | null | undefined>;
-
-/** No membership document is known: the token must carry `mv` 0 (DEFAULT_MEMBERSHIP_VERSION); a service whose tokens carry other versions passes its own reader. */
-export const noMembershipVersion: MembershipVersionReader = async () => undefined;
 
 const decodePart = (part: string | undefined): unknown => {
   if (!part) {
@@ -37,29 +31,22 @@ export const decodeAccessToken = (accessToken: unknown): DecodedAccessToken | nu
 };
 
 export interface TokenCheckOptions {
-  getMembershipVersion?: MembershipVersionReader;
   /** Accept the integration channel (no `sub`, like the API keys). Default: rejected as `missingSubject`. */
   acceptIntegration?: boolean;
 }
 
-/** Why a service would reject a token whose signature and expiry Feathers already verified, or null. */
-export const findTokenRejectionReason = async (
-  accessToken: string,
-  payload: Partial<AccessTokenPayload>,
-  options: TokenCheckOptions = {},
-): Promise<TokenRejectionReason | null> => {
+/**
+ * Why a service would reject a token whose signature and expiry Feathers already verified, or null. The membership
+ * version (`mv`) is not compared: a permission change reaches the services when the token is renewed.
+ */
+export const findTokenRejectionReason = async (accessToken: string, options: TokenCheckOptions = {}): Promise<TokenRejectionReason | null> => {
   const classification = classifyAccessToken(decodeAccessToken(accessToken));
 
   if (classification.kind === 'invalid') {
     return classification.reason;
   }
 
-  if (classification.kind === 'integration') {
-    return options.acceptIntegration ? null : 'missingSubject';
-  }
-
-  const getMembershipVersion = options.getMembershipVersion ?? noMembershipVersion;
-  return isTokenOutdated(payload, await getMembershipVersion(payload)) ? TOKEN_OUTDATED_REASON : null;
+  return classification.kind === 'integration' && !options.acceptIntegration ? 'missingSubject' : null;
 };
 
 /** What to log for a rejected token: the reason and who sent it. Never the token or the headers. */
@@ -115,7 +102,7 @@ export const withAccessTokenChecks = <TBase extends StrategyClass>(Base: TBase, 
 
   const check = async (result: JwtAuthenticationResult, params: { headers?: Record<string, unknown> } | undefined) => {
     const { payload } = result.authentication;
-    const reason = await findTokenRejectionReason(result.accessToken, payload, options);
+    const reason = await findTokenRejectionReason(result.accessToken, options);
 
     if (reason) {
       const details = describeRejectedToken({ reason, mode, payload, userAgent: params?.headers?.['user-agent'] });

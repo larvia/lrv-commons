@@ -1,5 +1,3 @@
-import { AccessTokenPayload } from './types';
-
 /** What the access token of a user must carry. */
 export interface AccessTokenRules {
   /** `alg` of the header. */
@@ -10,7 +8,10 @@ export interface AccessTokenRules {
   issuer: string;
 }
 
-/** How lrv-auth-service signs the access tokens. */
+/**
+ * How lrv-auth-service signs the access tokens. Fixed, not read from the environment: the token checks of every
+ * service compare with these values, so lrv-auth-service must sign with them (import them, do not copy them).
+ */
 export const DEFAULT_ACCESS_TOKEN_RULES: Readonly<AccessTokenRules> = Object.freeze({
   algorithm: 'HS256',
   audience: 'https://larvia.ai',
@@ -30,7 +31,7 @@ export const ACCESS_TOKEN_REJECTION_REASONS = Object.freeze([
   'invalidIssuer',
   'missingExpiration',
   'expired',
-  // A user token without a numeric `mv`: not issued by the current lrv-auth-service.
+  // A user token without a numeric `mv`: not issued by the current lrv-auth-service. Only its presence is checked.
   'missingMembershipVersion',
 ] as const);
 
@@ -137,27 +138,5 @@ export const classifyAccessToken = (
   return { kind: 'user' };
 };
 
-/** Version of a membership without a `user-companies` document. */
-export const DEFAULT_MEMBERSHIP_VERSION = 0;
-
-/** Reason of the 401 a service answers when `isTokenOutdated` is true. */
-export const TOKEN_OUTDATED_REASON = 'tokenOutdated';
-
-/** Reason of a 401 for the token: one of `classifyAccessToken`, or `tokenOutdated`. */
-export type TokenRejectionReason = AccessTokenRejectionReason | typeof TOKEN_OUTDATED_REASON;
-
-/**
- * Whether the token was issued for another version of the membership. `currentVersion` is the version of
- * the membership document, or nothing when there is no document. When true, answer 401 `tokenOutdated`
- * (`new TokenRejectedError(TOKEN_OUTDATED_REASON)`) so the client gets a new token. A token without a numeric
- * `mv` is always outdated; `classifyAccessToken` already rejects it as `missingMembershipVersion`.
- */
-export const isTokenOutdated = (
-  payload: Partial<AccessTokenPayload> | null | undefined,
-  currentVersion?: number | null,
-): boolean => {
-  const issued = payload?.mv;
-  const current = currentVersion ?? DEFAULT_MEMBERSHIP_VERSION;
-
-  return !(Number.isFinite(issued) && issued === current);
-};
+/** Reason of a 401 for the token: one of `classifyAccessToken`. */
+export type TokenRejectionReason = AccessTokenRejectionReason;

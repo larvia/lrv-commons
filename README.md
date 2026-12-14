@@ -12,8 +12,8 @@ import { authorize, assertPermission, resolveCompanyScope } from 'lrv-commons';
 
 // Feathers: before: { create: [authenticate('jwt'), authorize('stockings:create')] }
 // Express:  app.post('/route', authenticate('jwt'), requirePermissions('stockings:create'), handler)
-// Nest:     import { PermissionsGuard, RequirePermissions } from 'lrv-commons/dist/nest';
-//           deny-by-default: an endpoint without @RequirePermissions is rejected.
+// Nest:     import { AccessPolicy, PolicyAccessGuard } from 'lrv-commons/dist/nest';
+//           @AccessPolicy(policy.permissions({ all: ['stockings:create'] })); a route without a policy is rejected.
 
 const companyId = resolveCompanyScope(payload, query.companyId); // another company only with companies:access-any
 ```
@@ -32,7 +32,6 @@ resolveCompanyIds(payload, options); // the same companies as a list, or undefin
 
 // JWT strategy, after Feathers verified the signature:
 classifyAccessToken({ header, payload }); // { kind: 'user' | 'integration' } or { kind: 'invalid', reason }
-isTokenOutdated(payload, membership?.version); // true: throw new TokenRejectedError(TOKEN_OUTDATED_REASON), a 401
 ```
 
 `CLIENT_VISIBLE_ROLE_KEYS` is the list of role templates company admins can assign, as in lrv-auth-service.
@@ -99,6 +98,35 @@ from its token (every module with `accessAll`; else only `moduleIds`, none witho
 A TypeScript consumer that still uses any of them stops compiling until it drops it; in JavaScript `roles.PARTIAL_ADMIN`
 and `STAFF_ROLE_KEYS` are `undefined` and `getHigherRole` is not a function, so remove those uses before moving to
 2.0.0. `resolveCompanyScope` and the other scope helpers keep `allowedCompanyIds`.
+
+The version after 2.0.0:
+- no service compares the membership version, so the reader and the comparison are gone: `getMembershipVersion`
+  (option of `withAccessTokenChecks` and `findTokenRejectionReason`), `MembershipVersionReader`, `noMembershipVersion`,
+  `isTokenOutdated`, `DEFAULT_MEMBERSHIP_VERSION` and `TOKEN_OUTDATED_REASON`. A user token still needs a numeric
+  `mv` (`missingMembershipVersion`); a permission change reaches the services when the token is renewed.
+  `findTokenRejectionReason(accessToken, options)` no longer takes the payload.
+- `AccessTokenPayload` declares `dateToChangePassword` and no longer `active`, which lrv-auth-service does not sign.
+- `DEFAULT_ACCESS_TOKEN_RULES` is fixed: the checks always compare with it, so lrv-auth-service must sign with it
+  (import it, do not copy it).
+- the boot rejects two self rules that let calls through without the permission: `self: { from: 'token' }` as the
+  exception of `policy.permissions` on an Express route (use `policy.self({ from: 'token' })` or
+  `policy.authenticated()`), and self from `data` on a Feathers update or patch.
+- `MODULE_RESTRICTED_ROLE_KEYS`: the templates limited to the modules assigned to their users.
+- the errors share the base `FeathersLikeError`; their shape does not change.
+- Nest (`lrv-commons/dist/nest`): `PolicyAccessGuard`, `AccessPolicy`, `ROUTE_POLICY_KEY` and
+  `assertPolicyPermissions` replace `PermissionsGuard`, which no service used. A service extends the guard with its
+  `authenticate` and, if it needs them, `validateSession` and `forbidden`:
+
+```ts
+@Injectable()
+export class AccessGuard extends PolicyAccessGuard {
+  constructor(reflector: Reflector, private readonly jwtService: JwtService) { super(reflector); }
+
+  protected async authenticate(context: ExecutionContext) {
+    // verify the token, run findTokenRejectionReason, leave the claims on the request and return them
+  }
+}
+```
 
 Install it pinned to a tag or commit, not to the default branch.
 

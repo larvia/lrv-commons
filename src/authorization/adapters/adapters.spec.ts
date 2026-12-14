@@ -1,11 +1,15 @@
 import 'reflect-metadata';
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 
 import { PermissionDeniedError } from '../errors';
 
 import { authorize, authorizeAny } from './feathers';
 import { requireAnyPermission, requirePermissions } from './express';
-import { PermissionsGuard, REQUIRED_PERMISSIONS_KEY, RequirePermissions } from './nest';
+import { policy, RoutePolicy } from '../policies';
+import {
+  AccessDenialReason, AccessPolicy, assertPolicyPermissions, PolicyAccessGuard, REQUIRED_PERMISSIONS_KEY, RequirePermissions, ROUTE_POLICY_KEY,
+} from './nest';
 
 const permissions = { stockings: 'find:create' };
 
@@ -181,14 +185,7 @@ describe('Express middleware', () => {
   });
 });
 
-describe('Nest guard', () => {
-  const buildContext = (request: any): any => ({
-    getHandler: () => undefined,
-    getClass: () => undefined,
-    switchToHttp: () => ({ getRequest: () => request }),
-  });
-  const guardFor = (keys?: string[]) => new PermissionsGuard({ getAllAndOverride: () => keys } as any);
-
+describe('Nest adapter', () => {
   it('stores the required permissions as metadata', () => {
     class StockingsController {
       @RequirePermissions('stockings:create')
@@ -200,15 +197,133 @@ describe('Nest guard', () => {
     expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, StockingsController.prototype.create)).toEqual(['stockings:create']);
   });
 
-  it('allows a request whose token grants the permissions', () => {
-    expect(guardFor(['stockings:create']).canActivate(buildContext({ user: { permissions } }))).toBe(true);
+  it('stores the policy of a route as metadata', () => {
+    const routePolicy = policy.permissions({ all: ['stockings:create'] });
+
+    class StockingsController {
+      @AccessPolicy(routePolicy)
+      create() {
+        return true;
+      }
+    }
+
+    expect(Reflect.getMetadata(ROUTE_POLICY_KEY, StockingsController.prototype.create)).toBe(routePolicy);
   });
 
-  it('rejects a request whose token lacks a permission', () => {
-    expect(() => guardFor(['stockings:delete']).canActivate(buildContext({ user: { permissions } }))).toThrow(ForbiddenException);
+  it.each([
+    policy.self({ from: 'token' }),
+    policy.apiKey(),
+    policy.serviceSecret(),
+    policy.authenticated({ serviceSecret: true }),
+    policy.permissions({ all: ['stockings:create'] }, { serviceSecret: true }),
+    policy.permissions({ all: ['stockings:create'] }, { self: { from: 'param', param: 'userId' } }),
+  ])('refuses at boot a policy the guard would not apply in full: %j', (routePolicy) => {
+    expect(() => AccessPolicy(routePolicy)).toThrow('AccessPolicy only applies public, authenticated and permissions without self or serviceSecret.');
   });
 
-  it('rejects endpoints that do not declare their permissions (deny by default)', () => {
-    expect(() => guardFor(undefined).canActivate(buildContext({ user: { permissions } }))).toThrow(ForbiddenException);
+  describe('assertPolicyPermissions', () => {
+    it('passes with every key of all and one of any', () => {
+      expect(() => assertPolicyPermissions(permissions, { kind: 'permissions', all: ['stockings:find'], any: ['stockings:create', 'stockings:delete'] })).not.toThrow();
+    });
+
+    it.each([
+      [{ kind: 'permissions', all: ['stockings:delete'] }, 'wrongPermissions'],
+      [{ kind: 'permissions', any: ['stockings:delete', 'stockings:update'] }, 'wrongPermissions'],
+      [{ kind: 'permissions', all: ['stockings:find'], any: ['stockings:delete'] }, 'wrongPermissions'],
+      [{ kind: 'permissions' }, 'noPolicy'],
+    ])('answers 403 to %j', (rule, reason) => {
+      const forbidden = jest.fn((denial: AccessDenialReason) => new Error(denial));
+
+      expect(() => assertPolicyPermissions(permissions, rule as never, forbidden)).toThrow(reason);
+    });
+
+    it('tells a token without permissions apart', () => {
+      expect(() => assertPolicyPermissions(undefined, { kind: 'permissions', all: ['stockings:find'] }, (reason) => new Error(reason))).toThrow('noPermissions');
+    });
+
+    it('answers a Nest ForbiddenException by default', () => {
+      expect(() => assertPolicyPermissions(permissions, { kind: 'permissions', all: ['stockings:delete'] })).toThrow(ForbiddenException);
+    });
+  });
+
+  describe('PolicyAccessGuard', () => {
+    const context: any = { getHandler: () => undefined, getClass: () => undefined };
+
+    class TestGuard extends PolicyAccessGuard {
+      readonly authenticateMock = jest.fn(async (): Promise<Record<string, unknown>> => ({ sub: '5001', permissions }));
+      readonly validateSessionMock = jest.fn();
+
+      protected authenticate() {
+        return this.authenticateMock();
+      }
+
+      protected validateSession(payload: unknown, ctx: unknown) {
+        return this.validateSessionMock(payload, ctx);
+      }
+    }
+
+    const guardFor = (routePolicy?: RoutePolicy) => new TestGuard({ getAllAndOverride: () => routePolicy } as any);
+
+    it('lets a public route through without authenticating', async () => {
+      const guard = guardFor(policy.public('Liveness probe.'));
+
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      expect(guard.authenticateMock).not.toHaveBeenCalled();
+    });
+
+    it('needs a valid session on an authenticated route', async () => {
+      const guard = guardFor(policy.authenticated());
+      guard.authenticateMock.mockRejectedValueOnce(new Error('401'));
+
+      await expect(guard.canActivate(context)).rejects.toThrow('401');
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+    });
+
+    it('checks the keys of a permissions route', async () => {
+      await expect(guardFor(policy.permissions({ all: ['stockings:create'] })).canActivate(context)).resolves.toBe(true);
+      await expect(guardFor(policy.permissions({ all: ['stockings:delete'] })).canActivate(context)).rejects.toThrow(ForbiddenException);
+    });
+
+    it.each([
+      undefined,
+      policy.self({ from: 'token' }),
+      policy.apiKey(),
+      policy.serviceSecret(),
+    ])('answers 403 to a route without a policy it applies: %j', async (routePolicy) => {
+      const guard = guardFor(routePolicy);
+
+      await expect(guard.canActivate(context)).rejects.toThrow('This route does not declare who can call it.');
+      expect(guard.authenticateMock).not.toHaveBeenCalled();
+    });
+
+    it('runs the session check of the service after the token', async () => {
+      const guard = guardFor(policy.authenticated());
+      guard.validateSessionMock.mockRejectedValueOnce(new Error('no membership'));
+
+      await expect(guard.canActivate(context)).rejects.toThrow('no membership');
+      expect(guard.validateSessionMock).toHaveBeenCalledWith({ sub: '5001', permissions }, context);
+    });
+
+    it('injects the Reflector into a subclass without its own constructor', () => {
+      @Injectable()
+      class WithoutConstructorGuard extends PolicyAccessGuard {
+        protected async authenticate() {
+          return {};
+        }
+      }
+
+      expect(Reflect.getMetadata('design:paramtypes', WithoutConstructorGuard)).toEqual([Reflector]);
+    });
+
+    it('answers the 403 of the service', async () => {
+      class OwnForbiddenGuard extends TestGuard {
+        protected forbidden(reason: AccessDenialReason) {
+          return new Error(`own ${reason}`);
+        }
+      }
+      const guard = new OwnForbiddenGuard({ getAllAndOverride: () => policy.permissions({ any: ['stockings:delete'] }) } as any);
+
+      await expect(guard.canActivate(context)).rejects.toThrow('own wrongPermissions');
+    });
   });
 });

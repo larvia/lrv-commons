@@ -78,6 +78,15 @@ describe('secureRoute', () => {
     expect(() => secureRoute(buildApp(), 'get', '/things', routePolicy, jest.fn())).toThrow('only takes self from token or param');
   });
 
+  it('refuses self from token as the exception of a permission, which every token with sub would skip', () => {
+    expect(() => secureRoute(buildApp(), 'get', '/things', policy.permissions({ all: ['users:find'] }, { self: { from: 'token' } }), jest.fn()))
+      .toThrow('cannot take self from token as the exception of permissions()');
+  });
+
+  it('still accepts self from token alone', () => {
+    expect(() => secureRoute(buildApp(), 'get', '/things', policy.self({ from: 'token' }), jest.fn())).not.toThrow();
+  });
+
   it.each([
     ['/users/:id/balance', policy.self({ from: 'param', param: 'userId' })],
     ['/users/:id', policy.permissions({ all: ['users:get'] }, { self: { from: 'param', param: 'userId' } })],
@@ -198,14 +207,6 @@ describe('route guard', () => {
 
       expect(next).not.toHaveBeenCalled();
       expect(res.status).toHaveBeenCalledWith(403);
-    });
-
-    it('asks for the permission of a token without sub when self is the token', async () => {
-      payload = { companyId: 'c', permissions: {} };
-      const { next, res } = await runGuard(policy.permissions({ all: ['users:find'] }, { self: { from: 'token' } }), {});
-
-      expect(next).not.toHaveBeenCalled();
-      expect(res.json.mock.calls[0][0]).toMatchObject({ code: 403, data: { permission: 'users:find' } });
     });
   });
 
