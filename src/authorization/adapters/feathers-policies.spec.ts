@@ -42,7 +42,7 @@ const buildContext = (props: { path: string; method: string; id?: unknown; data?
   },
 });
 
-const user = (permissions: Record<string, string> = {}) => ({ sub: '5001', roles: ['FINANCE'], permissions });
+const user = (permissions: Record<string, string> = {}) => ({ sub: '5001', roles: ['CLIENT_OPERATOR'], permissions });
 
 beforeEach(() => {
   authenticate.mockClear();

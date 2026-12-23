@@ -111,6 +111,8 @@ The version after 2.0.0:
 - the boot rejects two self rules that let calls through without the permission: `self: { from: 'token' }` as the
   exception of `policy.permissions` on an Express route (use `policy.self({ from: 'token' })` or
   `policy.authenticated()`), and self from `data` on a Feathers update or patch.
+- `roles.FINANCE` and `roles.SALES_MANAGER`: the templates are retired. In JavaScript they are `undefined`, so remove
+  their uses before moving to this version.
 - `MODULE_RESTRICTED_ROLE_KEYS`: the templates limited to the modules assigned to their users.
 - the errors share the base `FeathersLikeError`; their shape does not change.
 - Nest (`lrv-commons/dist/nest`): `PolicyAccessGuard`, `AccessPolicy`, `ROUTE_POLICY_KEY` and
