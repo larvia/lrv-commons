@@ -99,7 +99,7 @@ A TypeScript consumer that still uses any of them stops compiling until it drops
 and `STAFF_ROLE_KEYS` are `undefined` and `getHigherRole` is not a function, so remove those uses before moving to
 2.0.0. `resolveCompanyScope` and the other scope helpers keep `allowedCompanyIds`.
 
-The version after 2.0.0:
+3.0.0 removes the membership version comparison and the retired role keys:
 - no service compares the membership version, so the reader and the comparison are gone: `getMembershipVersion`
   (option of `withAccessTokenChecks` and `findTokenRejectionReason`), `MembershipVersionReader`, `noMembershipVersion`,
   `isTokenOutdated`, `DEFAULT_MEMBERSHIP_VERSION` and `TOKEN_OUTDATED_REASON`. A user token still needs a numeric
